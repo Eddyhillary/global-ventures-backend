@@ -4,6 +4,7 @@ import express from "express";
 import cors from "cors";
 
 import db from "./config/database.js";
+
 import authRoutes from "./routes/authRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
@@ -11,7 +12,10 @@ import orderRoutes from "./routes/orderRoutes.js";
 
 const app = express();
 
+// =====================================
 // CORS CONFIGURATION
+// =====================================
+
 const allowedOrigins = [
   "https://global-ventures-frontend.vercel.app",
   "http://localhost:5173",
@@ -33,10 +37,17 @@ app.use(
   })
 );
 
+// =====================================
+// MIDDLEWARE
+// =====================================
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// =====================================
 // HOME ROUTE
+// =====================================
+
 app.get("/", (req, res) => {
   res.json({
     success: true,
@@ -44,7 +55,10 @@ app.get("/", (req, res) => {
   });
 });
 
-// HEALTH CHECK
+// =====================================
+// DATABASE HEALTH CHECK
+// =====================================
+
 app.get("/api/health", async (req, res) => {
   try {
     const [result] = await db.query(
@@ -68,13 +82,27 @@ app.get("/api/health", async (req, res) => {
   }
 });
 
+// =====================================
 // API ROUTES
-app.use("/api/auth/orders", orderRoutes);
-app.use("/api/auth/products", productRoutes);
-app.use("/api/auth", cartRoutes);
+// IMPORTANT: PUBLIC AUTH ROUTES FIRST
+// =====================================
+
+// Registration and login (public)
 app.use("/api/auth", authRoutes);
 
+// Orders
+app.use("/api/auth/orders", orderRoutes);
+
+// Products
+app.use("/api/auth/products", productRoutes);
+
+// Cart and wishlist (buyer authentication)
+app.use("/api/auth", cartRoutes);
+
+// =====================================
 // 404 ROUTE
+// =====================================
+
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -82,7 +110,10 @@ app.use((req, res) => {
   });
 });
 
+// =====================================
 // GLOBAL ERROR HANDLER
+// =====================================
+
 app.use((error, req, res, next) => {
   console.error("Server error:", error);
 
@@ -92,7 +123,10 @@ app.use((error, req, res, next) => {
   });
 });
 
-// LOCAL DEVELOPMENT ONLY
+// =====================================
+// LOCAL DEVELOPMENT SERVER
+// =====================================
+
 if (process.env.VERCEL !== "1") {
   const PORT = process.env.PORT || 5000;
 
@@ -101,5 +135,8 @@ if (process.env.VERCEL !== "1") {
   });
 }
 
-// IMPORTANT: EXPORT EXPRESS APP FOR VERCEL
+// =====================================
+// VERCEL EXPORT
+// =====================================
+
 export default app;
