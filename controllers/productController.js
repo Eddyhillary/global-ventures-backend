@@ -6,6 +6,7 @@ import path from "path";
 // ==========================================
 // ADD PRODUCT
 // ==========================================
+
 export const addProduct = async (req, res) => {
   try {
     const {
@@ -51,7 +52,11 @@ export const addProduct = async (req, res) => {
     }
 
     const seller_id = req.user.id;
-    const imagePath = `/uploads/products/${req.file.filename}`;
+
+    // Upload image to Cloudinary
+    const uploadedImage = await uploadToCloudinary(req.file.buffer);
+
+    const imagePath = uploadedImage.secure_url;
 
     const [result] = await db.query(
       `INSERT INTO seller_products
@@ -78,7 +83,7 @@ export const addProduct = async (req, res) => {
       ]
     );
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Product uploaded successfully",
       product: {
@@ -96,12 +101,14 @@ export const addProduct = async (req, res) => {
   } catch (error) {
     console.error("Add product error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Failed to upload product",
+      error: error.message,
     });
   }
 };
+
 
 // ==========================================
 // GET ALL PRODUCTS FOR BUYERS
@@ -217,6 +224,7 @@ export const getSellerProducts = async (req, res) => {
 // ==========================================
 // UPDATE SELLER'S PRODUCT
 // ==========================================
+
 export const updateProduct = async (req, res) => {
   try {
     const { id } = req.params;
@@ -271,11 +279,14 @@ export const updateProduct = async (req, res) => {
       });
     }
 
-    const oldImage = existing[0].product_image;
+    // Keep existing image if no new image is uploaded
+    let imagePath = existing[0].product_image;
 
-    const newImage = req.file
-      ? `/uploads/products/${req.file.filename}`
-      : oldImage;
+    // Upload replacement image to Cloudinary if provided
+    if (req.file) {
+      const uploadedImage = await uploadToCloudinary(req.file.buffer);
+      imagePath = uploadedImage.secure_url;
+    }
 
     await db.query(
       `UPDATE seller_products
@@ -290,7 +301,7 @@ export const updateProduct = async (req, res) => {
        WHERE id = ? AND seller_id = ?`,
       [
         product_name.trim(),
-        newImage,
+        imagePath,
         category.trim(),
         brand.trim(),
         description.trim(),
@@ -301,30 +312,18 @@ export const updateProduct = async (req, res) => {
       ]
     );
 
-    // Delete previous image after successful update
-    if (req.file && oldImage) {
-      const oldFilename = path.basename(oldImage);
-
-      const oldImagePath = path.resolve(
-        "uploads/products",
-        oldFilename
-      );
-
-      if (fs.existsSync(oldImagePath)) {
-        fs.unlinkSync(oldImagePath);
-      }
-    }
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Product updated successfully",
+      product_image: imagePath,
     });
   } catch (error) {
     console.error("Update product error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Failed to update product",
+      error: error.message,
     });
   }
 };

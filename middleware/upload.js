@@ -1,29 +1,8 @@
 
 import multer from "multer";
-import path from "path";
-import fs from "fs";
 
-const uploadDirectory = path.resolve("uploads/products");
-
-// Ensure upload directory exists
-fs.mkdirSync(uploadDirectory, { recursive: true });
-
-// Configure image storage
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDirectory);
-  },
-
-  filename: (req, file, cb) => {
-    const uniqueName =
-      Date.now() +
-      "-" +
-      Math.round(Math.random() * 1e9) +
-      path.extname(file.originalname).toLowerCase();
-
-    cb(null, uniqueName);
-  },
-});
+// Store uploaded images in memory instead of Vercel's filesystem
+const storage = multer.memoryStorage();
 
 // Validate uploaded images
 const fileFilter = (req, file, cb) => {
