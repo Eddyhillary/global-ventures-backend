@@ -1,7 +1,6 @@
 
 import db from "../config/database.js";
-import fs from "fs";
-import path from "path";
+import uploadToCloudinary from "../config/uploadToCloudinary.js";
 
 // ==========================================
 // ADD PRODUCT
@@ -19,10 +18,10 @@ export const addProduct = async (req, res) => {
     } = req.body;
 
     if (
-      !product_name ||
-      !category ||
-      !brand ||
-      !description ||
+      !product_name?.trim() ||
+      !category?.trim() ||
+      !brand?.trim() ||
+      !description?.trim() ||
       price === undefined ||
       stock_quantity === undefined
     ) {
@@ -32,7 +31,7 @@ export const addProduct = async (req, res) => {
       });
     }
 
-    if (!req.file) {
+    if (!req.file || !req.file.buffer) {
       return res.status(400).json({
         success: false,
         message: "Please upload a product image",
@@ -41,7 +40,7 @@ export const addProduct = async (req, res) => {
 
     if (
       !Number.isFinite(Number(price)) ||
-      !Number.isFinite(Number(stock_quantity)) ||
+      !Number.isInteger(Number(stock_quantity)) ||
       Number(price) < 0 ||
       Number(stock_quantity) < 0
     ) {
@@ -55,6 +54,10 @@ export const addProduct = async (req, res) => {
 
     // Upload image to Cloudinary
     const uploadedImage = await uploadToCloudinary(req.file.buffer);
+
+    if (!uploadedImage?.secure_url) {
+      throw new Error("Cloudinary did not return an image URL");
+    }
 
     const imagePath = uploadedImage.secure_url;
 
@@ -94,8 +97,8 @@ export const addProduct = async (req, res) => {
         category,
         brand,
         description,
-        price,
-        stock_quantity,
+        price: Number(price),
+        stock_quantity: Number(stock_quantity),
       },
     });
   } catch (error) {
@@ -109,10 +112,10 @@ export const addProduct = async (req, res) => {
   }
 };
 
-
 // ==========================================
 // GET ALL PRODUCTS FOR BUYERS
 // ==========================================
+
 export const getAllProducts = async (req, res) => {
   try {
     const { category, brand, search } = req.query;
@@ -135,7 +138,6 @@ export const getAllProducts = async (req, res) => {
 
     const values = [];
 
-    // CATEGORY FILTER
     if (category && category.trim()) {
       sql += `
         AND LOWER(TRIM(category)) = LOWER(TRIM(?))
@@ -143,7 +145,6 @@ export const getAllProducts = async (req, res) => {
       values.push(category.trim());
     }
 
-    // BRAND FILTER
     if (brand && brand.trim()) {
       sql += `
         AND LOWER(TRIM(brand)) = LOWER(TRIM(?))
@@ -151,7 +152,6 @@ export const getAllProducts = async (req, res) => {
       values.push(brand.trim());
     }
 
-    // SEARCH FILTER
     if (search && search.trim()) {
       sql += `
         AND (
@@ -176,7 +176,7 @@ export const getAllProducts = async (req, res) => {
 
     const [products] = await db.query(sql, values);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       total: products.length,
       products,
@@ -184,9 +184,10 @@ export const getAllProducts = async (req, res) => {
   } catch (error) {
     console.error("Get all products error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Failed to fetch products",
+      error: error.message,
     });
   }
 };
@@ -194,6 +195,7 @@ export const getAllProducts = async (req, res) => {
 // ==========================================
 // GET LOGGED-IN SELLER'S PRODUCTS
 // ==========================================
+
 export const getSellerProducts = async (req, res) => {
   try {
     const seller_id = req.user.id;
@@ -206,7 +208,7 @@ export const getSellerProducts = async (req, res) => {
       [seller_id]
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       total: products.length,
       products,
@@ -214,9 +216,10 @@ export const getSellerProducts = async (req, res) => {
   } catch (error) {
     console.error("Get seller products error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Failed to fetch your products",
+      error: error.message,
     });
   }
 };
@@ -254,10 +257,10 @@ export const updateProduct = async (req, res) => {
     }
 
     if (
-      !product_name ||
-      !category ||
-      !brand ||
-      !description ||
+      !product_name?.trim() ||
+      !category?.trim() ||
+      !brand?.trim() ||
+      !description?.trim() ||
       price === undefined ||
       stock_quantity === undefined
     ) {
@@ -269,7 +272,7 @@ export const updateProduct = async (req, res) => {
 
     if (
       !Number.isFinite(Number(price)) ||
-      !Number.isFinite(Number(stock_quantity)) ||
+      !Number.isInteger(Number(stock_quantity)) ||
       Number(price) < 0 ||
       Number(stock_quantity) < 0
     ) {
@@ -279,12 +282,17 @@ export const updateProduct = async (req, res) => {
       });
     }
 
-    // Keep existing image if no new image is uploaded
+    // Keep the old image if no replacement is uploaded
     let imagePath = existing[0].product_image;
 
-    // Upload replacement image to Cloudinary if provided
+    // Upload replacement image to Cloudinary
     if (req.file) {
       const uploadedImage = await uploadToCloudinary(req.file.buffer);
+
+      if (!uploadedImage?.secure_url) {
+        throw new Error("Cloudinary did not return an image URL");
+      }
+
       imagePath = uploadedImage.secure_url;
     }
 
@@ -331,81 +339,66 @@ export const updateProduct = async (req, res) => {
 // ==========================================
 // DELETE SELLER'S PRODUCT
 // ==========================================
+
 export const deleteProduct = async (req, res) => {
   try {
     const { id } = req.params;
     const seller_id = req.user.id;
 
-    const [products] = await db.query(
-      `SELECT product_image
-       FROM seller_products
+    const [result] = await db.query(
+      `DELETE FROM seller_products
        WHERE id = ? AND seller_id = ?`,
       [id, seller_id]
     );
 
-    if (products.length === 0) {
+    if (result.affectedRows === 0) {
       return res.status(404).json({
         success: false,
         message: "Product not found",
       });
     }
 
-    await db.query(
-      `DELETE FROM seller_products
-       WHERE id = ? AND seller_id = ?`,
-      [id, seller_id]
-    );
+    // Image is stored on Cloudinary, not the Vercel filesystem.
+    // Database deletion does not delete the Cloudinary image.
 
-    const filename = path.basename(
-      products[0].product_image
-    );
-
-    const imagePath = path.resolve(
-      "uploads/products",
-      filename
-    );
-
-    if (fs.existsSync(imagePath)) {
-      fs.unlinkSync(imagePath);
-    }
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Product deleted successfully",
     });
   } catch (error) {
     console.error("Delete product error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Failed to delete product",
+      error: error.message,
     });
   }
 };
 
-
-
+// ==========================================
 // GET ALL PRODUCT CATEGORIES
+// ==========================================
+
 export const getProductCategories = async (req, res) => {
   try {
     const [categories] = await db.query(`
       SELECT
-        TRIM(category) AS category,
+        MIN(TRIM(category)) AS category,
         COUNT(*) AS product_count
       FROM seller_products
       WHERE
         category IS NOT NULL
         AND TRIM(category) != ''
         AND stock_quantity > 0
-      GROUP BY TRIM(category)
-      ORDER BY TRIM(category) ASC
+      GROUP BY LOWER(TRIM(category))
+      ORDER BY MIN(TRIM(category)) ASC
     `);
 
     return res.status(200).json({
       success: true,
       categories,
     });
-
   } catch (error) {
     console.error("Fetch categories error:", error);
 
@@ -417,29 +410,29 @@ export const getProductCategories = async (req, res) => {
   }
 };
 
-
-
+// ==========================================
 // GET ALL PRODUCT BRANDS
+// ==========================================
+
 export const getProductBrands = async (req, res) => {
   try {
     const [brands] = await db.query(`
       SELECT
-        TRIM(brand) AS brand,
+        MIN(TRIM(brand)) AS brand,
         COUNT(*) AS product_count
       FROM seller_products
       WHERE
         brand IS NOT NULL
         AND TRIM(brand) != ''
         AND stock_quantity > 0
-      GROUP BY TRIM(brand)
-      ORDER BY TRIM(brand) ASC
+      GROUP BY LOWER(TRIM(brand))
+      ORDER BY MIN(TRIM(brand)) ASC
     `);
 
     return res.status(200).json({
       success: true,
       brands,
     });
-
   } catch (error) {
     console.error("Fetch brands error:", error);
 
@@ -451,17 +444,21 @@ export const getProductBrands = async (req, res) => {
   }
 };
 
-
-
 // ==========================================
 // CREATE FLASH SALE
 // ==========================================
+
 export const createFlashSale = async (req, res) => {
   try {
     const seller_id = req.user.id;
     const { product_id, sale_price, start_date, end_date } = req.body;
 
-    if (!product_id || sale_price === undefined || !start_date || !end_date) {
+    if (
+      !product_id ||
+      sale_price === undefined ||
+      !start_date ||
+      !end_date
+    ) {
       return res.status(400).json({
         success: false,
         message: "Please provide product, sale price, start date and end date",
@@ -490,7 +487,6 @@ export const createFlashSale = async (req, res) => {
       });
     }
 
-    // CONFIRM THAT THE PRODUCT BELONGS TO THIS SELLER
     const [products] = await db.query(
       `SELECT id, price, stock_quantity
        FROM seller_products
@@ -521,7 +517,7 @@ export const createFlashSale = async (req, res) => {
       });
     }
 
-    // PREVENT OVERLAPPING ACTIVE FLASH SALES FOR THE SAME PRODUCT
+    // Prevent overlapping active flash sales
     const [existingSales] = await db.query(
       `SELECT id
        FROM flash_sales
@@ -553,21 +549,21 @@ export const createFlashSale = async (req, res) => {
       message: "Flash sale created successfully",
       flash_sale_id: result.insertId,
     });
-
   } catch (error) {
     console.error("Create flash sale error:", error);
 
     return res.status(500).json({
       success: false,
       message: "Failed to create flash sale",
+      error: error.message,
     });
   }
 };
 
-
 // ==========================================
 // GET SELLER'S FLASH SALES
 // ==========================================
+
 export const getSellerFlashSales = async (req, res) => {
   try {
     const seller_id = req.user.id;
@@ -598,21 +594,21 @@ export const getSellerFlashSales = async (req, res) => {
       total: flashSales.length,
       flashSales,
     });
-
   } catch (error) {
     console.error("Get seller flash sales error:", error);
 
     return res.status(500).json({
       success: false,
       message: "Failed to fetch your flash sales",
+      error: error.message,
     });
   }
 };
 
-
 // ==========================================
 // UPDATE FLASH SALE STATUS
 // ==========================================
+
 export const updateFlashSaleStatus = async (req, res) => {
   try {
     const seller_id = req.user.id;
@@ -649,23 +645,25 @@ export const updateFlashSaleStatus = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `Flash sale ${status === "active" ? "activated" : "deactivated"} successfully`,
+      message: `Flash sale ${
+        status === "active" ? "activated" : "deactivated"
+      } successfully`,
     });
-
   } catch (error) {
     console.error("Update flash sale status error:", error);
 
     return res.status(500).json({
       success: false,
       message: "Failed to update flash sale status",
+      error: error.message,
     });
   }
 };
 
-
 // ==========================================
 // DELETE FLASH SALE
 // ==========================================
+
 export const deleteFlashSale = async (req, res) => {
   try {
     const seller_id = req.user.id;
@@ -688,18 +686,20 @@ export const deleteFlashSale = async (req, res) => {
       success: true,
       message: "Flash sale deleted successfully",
     });
-
   } catch (error) {
     console.error("Delete flash sale error:", error);
 
     return res.status(500).json({
       success: false,
       message: "Failed to delete flash sale",
+      error: error.message,
     });
   }
 };
 
-
+// ==========================================
+// GET ALL ACTIVE FLASH SALES FOR BUYERS
+// ==========================================
 
 export const getActiveFlashSales = async (req, res) => {
   try {
@@ -724,6 +724,8 @@ export const getActiveFlashSales = async (req, res) => {
         ON p.id = fs.product_id
       WHERE LOWER(fs.status) = 'active'
         AND p.stock_quantity > 0
+        AND fs.start_date <= NOW()
+        AND fs.end_date >= NOW()
       ORDER BY fs.created_at DESC`
     );
 
@@ -732,7 +734,6 @@ export const getActiveFlashSales = async (req, res) => {
       total: flashSales.length,
       flashSales,
     });
-
   } catch (error) {
     console.error("Get active flash sales error:", error);
 
@@ -743,4 +744,3 @@ export const getActiveFlashSales = async (req, res) => {
     });
   }
 };
-
