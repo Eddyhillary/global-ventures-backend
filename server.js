@@ -1,7 +1,7 @@
 
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
 
 import db from "./config/database.js";
 import authRoutes from "./routes/authRoutes.js";
@@ -9,12 +9,11 @@ import productRoutes from "./routes/productRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 
-dotenv.config();
-
 const app = express();
 
+// CORS CONFIGURATION
 const allowedOrigins = [
-  "https://global-ventures-frontend.vercel.app/",
+  "https://global-ventures-frontend.vercel.app",
   "http://localhost:5173",
   "http://127.0.0.1:5173",
 ];
@@ -34,25 +33,8 @@ app.use(
   })
 );
 
-
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-
-// SERVE UPLOADED PRODUCT IMAGES
-app.use("/uploads", express.static("uploads"));
-
-
-// API ROUTES
-app.use("/api/auth", authRoutes);
-
-// ORDER ROUTES FIRST
-app.use("/api/auth/orders", orderRoutes);
-
-// PRODUCT ROUTES
-app.use("/api/auth/products", productRoutes);
-
-// CART ROUTES LAST
-app.use("/api/auth", cartRoutes);
 
 // HOME ROUTE
 app.get("/", (req, res) => {
@@ -62,10 +44,12 @@ app.get("/", (req, res) => {
   });
 });
 
-// DATABASE HEALTH CHECK
+// HEALTH CHECK
 app.get("/api/health", async (req, res) => {
   try {
-    const [result] = await db.query("SELECT 1 AS database_connected");
+    const [result] = await db.query(
+      "SELECT 1 AS database_connected"
+    );
 
     res.json({
       success: true,
@@ -74,7 +58,7 @@ app.get("/api/health", async (req, res) => {
       connection: result[0],
     });
   } catch (error) {
-    console.error("Database error:", error.message);
+    console.error("Database error:", error);
 
     res.status(500).json({
       success: false,
@@ -83,6 +67,12 @@ app.get("/api/health", async (req, res) => {
     });
   }
 });
+
+// API ROUTES
+app.use("/api/auth/orders", orderRoutes);
+app.use("/api/auth/products", productRoutes);
+app.use("/api/auth", cartRoutes);
+app.use("/api/auth", authRoutes);
 
 // 404 ROUTE
 app.use((req, res) => {
@@ -102,9 +92,14 @@ app.use((error, req, res, next) => {
   });
 });
 
-// START SERVER
-const PORT = process.env.PORT || 5000;
+// LOCAL DEVELOPMENT ONLY
+if (process.env.VERCEL !== "1") {
+  const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`GLOBAL VENTURES API running on port ${PORT}`);
-});
+  app.listen(PORT, () => {
+    console.log(`GLOBAL VENTURES API running on port ${PORT}`);
+  });
+}
+
+// IMPORTANT: EXPORT EXPRESS APP FOR VERCEL
+export default app;
