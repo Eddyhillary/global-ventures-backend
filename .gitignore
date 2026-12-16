@@ -8,8 +8,10 @@ node_modules/
 !.env.example
 
 # TiDB SSL certificates
-certs/
-*.pem
+# Keep ca.pem available for Vercel deployment
+# Do not ignore the certs folder or *.pem files
+
+# Private keys
 *.key
 
 # Logs
