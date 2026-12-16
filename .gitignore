@@ -1,32 +1,8 @@
-
-# Dependencies
+@"
 node_modules/
-
-# Environment variables and secrets
 .env
 .env.*
 !.env.example
-
-# TiDB SSL certificates
-# Keep ca.pem available for Vercel deployment
-# Do not ignore the certs folder or *.pem files
-
-# Private keys
-*.key
-
-# Logs
-logs/
-*.log
 npm-debug.log*
-
-# Build files
-dist/
-build/
-
-# Operating system files
 .DS_Store
-Thumbs.db
-
-# IDE settings
-.vscode/
-.idea/
+"@ | Set-Content .gitignore
